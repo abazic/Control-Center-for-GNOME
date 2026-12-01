@@ -33,6 +33,8 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
             ['mirror', 'Mirror'],
             ['caffeine', 'Caffeine'],
             ['power', 'Power Mode'],
+            ['display', 'Display'],
+            ['sound', 'Sound'],
         ];
         const sizeKey = id => id === 'power' ? 'power-mode-tile-size' : `${id}-tile-size`;
 
@@ -51,6 +53,7 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
             return tiles.sort((x, y) => rank(x) - rank(y));
         };
 
+        const isSlider = tile => tile.id === 'display' || tile.id === 'sound';
         const getSize = tile => tile.extra
             ? settings.get_value('extra-tile-sizes').deepUnpack()[tile.extra]
             : settings.get_string(sizeKey(tile.id));
@@ -109,15 +112,18 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
                 tilesGroup.remove(row);
             const tiles = listTiles();
             rows = tiles.map(tile => {
-                const row = new Adw.ComboRow({
-                    title: tile.title,
-                    use_markup: false,
-                    model: Gtk.StringList.new(['Small', 'Medium', 'Large']),
-                });
-                row.selected = Math.max(0, sizeValues.indexOf(getSize(tile)));
-                row.connect('notify::selected', () =>
-                    setSize(tile, sizeValues[row.selected] ?? 'small'));
-
+                const row = isSlider(tile)
+                    ? new Adw.ActionRow({title: tile.title, subtitle: 'Full-width slider'})
+                    : new Adw.ComboRow({
+                        title: tile.title,
+                        use_markup: false,
+                        model: Gtk.StringList.new(['Small', 'Medium', 'Large']),
+                    });
+                if (!isSlider(tile)) {
+                    row.selected = Math.max(0, sizeValues.indexOf(getSize(tile)));
+                    row.connect('notify::selected', () =>
+                        setSize(tile, sizeValues[row.selected] ?? 'small'));
+                }
                 row.add_prefix(makeDragHandle(row, tile.id));
                 tilesGroup.add(row);
                 return row;
@@ -153,87 +159,6 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
         resetButton.connect('clicked', () => settings.reset('tile-order'));
         tilesGroup.set_header_suffix(resetButton);
         page.add(tilesGroup);
-
-        // Display and Sound remain full-width sliders; only their order is configurable.
-        const slidersGroup = new Adw.PreferencesGroup({
-            title: 'Sliders',
-            description: 'Drag the handle on the left to change the order of Display and Sound.',
-        });
-        const sliderTiles = [
-            ['display', 'Display'],
-            ['sound', 'Sound'],
-        ];
-        const listSliders = () => {
-            const order = settings.get_strv('slider-order');
-            return [...sliderTiles].sort(([a], [b]) => {
-                const ai = order.indexOf(a);
-                const bi = order.indexOf(b);
-                return (ai < 0 ? order.length : ai) -
-                    (bi < 0 ? order.length : bi);
-            });
-        };
-        const moveSliderTo = (id, targetId) => {
-            const ids = listSliders().map(([key]) => key);
-            const from = ids.indexOf(id);
-            const to = ids.indexOf(targetId);
-            if (from < 0 || to < 0 || from === to)
-                return false;
-            ids.splice(from, 1);
-            ids.splice(to, 0, id);
-            settings.set_strv('slider-order', ids);
-            return true;
-        };
-        const makeSliderDragHandle = (row, id) => {
-            const handle = new Gtk.Image({
-                icon_name: 'list-drag-handle-symbolic',
-                tooltip_text: 'Drag to reorder',
-            });
-            handle.set_cursor_from_name('grab');
-            const source = new Gtk.DragSource({actions: Gdk.DragAction.MOVE});
-            source.connect('prepare', () => {
-                const value = new GObject.Value();
-                value.init(GObject.TYPE_STRING);
-                value.set_string(id);
-                return Gdk.ContentProvider.new_for_value(value);
-            });
-            source.connect('drag-begin', () =>
-                source.set_icon(new Gtk.WidgetPaintable({widget: row}), 20, 20));
-            handle.add_controller(source);
-            const target = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.MOVE);
-            target.connect('drop', (_target, draggedId) => moveSliderTo(draggedId, id));
-            row.add_controller(target);
-            return handle;
-        };
-        let sliderRows = [];
-        const rebuildSliders = () => {
-            for (const row of sliderRows)
-                slidersGroup.remove(row);
-            sliderRows = listSliders().map(([id, title]) => {
-                const row = new Adw.ActionRow({title});
-                row.add_prefix(makeSliderDragHandle(row, id));
-                slidersGroup.add(row);
-                return row;
-            });
-        };
-        rebuildSliders();
-        const sliderOrderSignal = settings.connect('changed::slider-order', () => {
-            GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-                rebuildSliders();
-                return GLib.SOURCE_REMOVE;
-            });
-        });
-        window.connect('close-request', () => {
-            settings.disconnect(sliderOrderSignal);
-            return false;
-        });
-        const resetSliderOrder = new Gtk.Button({
-            label: 'Reset Order',
-            valign: Gtk.Align.CENTER,
-            css_classes: ['flat'],
-        });
-        resetSliderOrder.connect('clicked', () => settings.reset('slider-order'));
-        slidersGroup.set_header_suffix(resetSliderOrder);
-        page.add(slidersGroup);
 
         const integrationGroup = new Adw.PreferencesGroup({
             title: 'System integration',
