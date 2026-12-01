@@ -899,10 +899,6 @@ export default class ControlCenterExtension extends Extension {
                 styleTile(actor, size);
             return {id: name, actor, size};
         });
-        tiles.push(
-            {id: 'display', actor: this._brightnessTile, type: 'slider'},
-            {id: 'sound', actor: this._volumeTile, type: 'slider'}
-        );
         const extraSizes = this._settings.get_value('extra-tile-sizes').deepUnpack();
         const addTile = (id, actor, value) => {
             const size = SPANS[value] ? value : 'small';
@@ -911,6 +907,10 @@ export default class ControlCenterExtension extends Extension {
         };
         addTile('power', this._powerModeButton,
             this._settings.get_string(this._tileSizeKeys.power));
+        tiles.push(
+            {id: 'display', actor: this._brightnessTile, type: 'slider'},
+            {id: 'sound', actor: this._volumeTile, type: 'slider'}
+        );
         for (const {actor, id} of this._extraTiles ?? [])
             addTile(`extra:${id}`, actor, extraSizes[id]);
 
