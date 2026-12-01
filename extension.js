@@ -582,6 +582,10 @@ export default class ControlCenterExtension extends Extension {
             'changed::hide-native-quick-settings',
             () => this._syncNativeQuickSettingsVisibility()
         );
+        this._showControlCenterSignal = this._settings.connect(
+            'changed::show-control-center',
+            () => this._syncControlCenterPreview()
+        );
         this._initCaffeineIntegration();
         this._mediaController = new MediaController(state => {
             this._mediaState = state;
@@ -615,6 +619,16 @@ export default class ControlCenterExtension extends Extension {
         Main.panel.addToStatusArea(this.uuid, this._indicator);
         this._placeAfterQuickSettings();
         this._queueQuickSettingsIntegration();
+        this._syncControlCenterPreview();
+    }
+
+    _syncControlCenterPreview() {
+        if (!this._indicator || !this._settings || this._destroying)
+            return;
+        if (this._settings.get_boolean('show-control-center'))
+            this._indicator.menu.open();
+        else
+            this._indicator.menu.close();
     }
 
     // Posisi default: tepat di sebelah kanan ikon Quick Settings.
@@ -1259,6 +1273,7 @@ export default class ControlCenterExtension extends Extension {
     }
 
     _openPreferences() {
+        this._settings?.set_boolean('show-control-center', false);
         this._indicator?.menu.close();
         Main.extensionManager.openExtensionPrefs(this.uuid, '', {});
     }
@@ -1344,6 +1359,9 @@ export default class ControlCenterExtension extends Extension {
         if (this._settings && this._hideQuickSettingsSignal)
             this._settings.disconnect(this._hideQuickSettingsSignal);
         this._hideQuickSettingsSignal = 0;
+        if (this._settings && this._showControlCenterSignal)
+            this._settings.disconnect(this._showControlCenterSignal);
+        this._showControlCenterSignal = 0;
 
         for (const [settings, signal] of this._tileSizeSignals ?? [])
             settings.disconnect(signal);
