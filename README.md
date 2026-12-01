@@ -58,7 +58,7 @@ When the custom Control Center popup is open, the extension can discover eligibl
 - Optional per-tile blur integration using the `bms-popup-blur-target` class.
 - Translucent CSS fallback styling when Blur my Shell is not installed or not providing blur.
 - **Reorder tiles** — open Preferences → Tiles, then drag a tile using the handle on the left to change its position in the Control Center. Use **Reset Order** to restore the default order.
-- **Reorder Display and Sound sliders** — open Preferences → Sliders and drag either row to change the order of the full-width sliders. This changes position only; sliders have no tile-size setting.
+- **Reorder all controls together** — Display and Sound appear in Preferences → Tiles alongside regular tiles and third-party toggles. Drag either slider row anywhere in the same list to place it between other tiles. Sliders remain full-width and do not have tile-size settings.
 - **Per-tile size settings** — choose **Small**, **Medium**, or **Large** independently for each built-in tile and discovered third-party Quick Settings tile.
   - Small: 60 × 60 px
   - Medium: 130 × 60 px
