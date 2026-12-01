@@ -625,10 +625,84 @@ export default class ControlCenterExtension extends Extension {
     _syncControlCenterPreview() {
         if (!this._indicator || !this._settings || this._destroying)
             return;
-        if (this._settings.get_boolean('show-control-center'))
-            this._indicator.menu.open();
-        else
+
+        if (this._settings.get_boolean('show-control-center')) {
             this._indicator.menu.close();
+            this._showControlCenterPreview();
+        } else {
+            this._hideControlCenterPreview();
+            this._indicator.menu.close();
+        }
+    }
+
+    _showControlCenterPreview() {
+        if (!this._root || !this._menuItem)
+            return;
+
+        if (!this._previewActor) {
+            const parent = this._root.get_parent();
+            parent?.remove_child(this._root);
+
+            this._previewActor = new St.Widget({
+                layout_manager: new Clutter.BinLayout(),
+                reactive: true,
+                track_hover: true,
+                style_class: 'cc-control-center-menu',
+            });
+            this._previewActor.add_child(this._root);
+            Main.uiGroup.add_child(this._previewActor);
+        }
+
+        this._syncControlCenterPreviewGeometry();
+    }
+
+    _syncControlCenterPreviewGeometry() {
+        if (!this._previewActor || !this._root || !this._content)
+            return;
+
+        const [, naturalHeight] = this._content.get_preferred_height(CONTENT_WIDTH);
+        const height = Math.max(1, Math.ceil(naturalHeight));
+        this._root.set_size(CONTENT_WIDTH, height);
+        this._previewActor.set_size(CONTENT_WIDTH, height);
+
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return;
+
+        const width = CONTENT_WIDTH;
+        const gap = 16;
+        const margin = 20;
+        const focusedWindow = global.display.get_focus_window();
+        const rect = focusedWindow?.get_frame_rect();
+        let x = monitor.x + monitor.width - width - margin;
+        let y = monitor.y + 64;
+
+        if (rect) {
+            const right = rect.x + rect.width + gap;
+            const left = rect.x - width - gap;
+            if (right + width <= monitor.x + monitor.width - margin)
+                x = right;
+            else if (left >= monitor.x + margin)
+                x = left;
+            y = rect.y;
+        }
+
+        x = Math.max(monitor.x + margin,
+            Math.min(x, monitor.x + monitor.width - width - margin));
+        y = Math.max(monitor.y + 48,
+            Math.min(y, monitor.y + monitor.height - height - margin));
+        this._previewActor.set_position(Math.round(x), Math.round(y));
+        Main.uiGroup.set_child_above_sibling(this._previewActor, null);
+    }
+
+    _hideControlCenterPreview() {
+        if (!this._previewActor)
+            return;
+
+        this._root?.get_parent()?.remove_child(this._root);
+        this._menuItem?.add_child(this._root);
+        this._previewActor.destroy();
+        this._previewActor = null;
     }
 
     // Posisi default: tepat di sebelah kanan ikon Quick Settings.
@@ -937,6 +1011,7 @@ export default class ControlCenterExtension extends Extension {
         tiles.sort((a, b) => rank(a) - rank(b));
         placeTiles(this._grid, tiles);
         this._syncSubtitles();
+        this._syncControlCenterPreviewGeometry();
     }
 
     _syncNativeQuickSettingsVisibility() {
@@ -1354,6 +1429,7 @@ export default class ControlCenterExtension extends Extension {
 
         this._unwatchToggleRegistry();
         this._closeMenuOverlay();
+        this._hideControlCenterPreview();
         this._watchExtraToggles(false);
 
         if (this._settings && this._hideQuickSettingsSignal)
