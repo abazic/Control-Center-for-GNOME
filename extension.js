@@ -629,9 +629,11 @@ export default class ControlCenterExtension extends Extension {
         if (this._settings.get_boolean('show-control-center')) {
             this._indicator.menu.close();
             this._showControlCenterPreview();
+            this._watchExtraToggles(true);
         } else {
             this._hideControlCenterPreview();
             this._indicator.menu.close();
+            this._watchExtraToggles(false);
         }
     }
 
@@ -699,8 +701,10 @@ export default class ControlCenterExtension extends Extension {
         if (!this._previewActor)
             return;
 
-        this._root?.get_parent()?.remove_child(this._root);
-        this._menuItem?.add_child(this._root);
+        if (this._root) {
+            this._root.get_parent()?.remove_child(this._root);
+            this._menuItem?.add_child(this._root);
+        }
         this._previewActor.destroy();
         this._previewActor = null;
     }
