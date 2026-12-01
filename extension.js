@@ -63,15 +63,30 @@ function getNativeQuickSettingsToggle(name) {
 }
 
 
-// Grid 4 kolom: setiap tile menempati slot kosong pertama yang muat.
-function placeTiles(grid, tiles) {
+// Grid 4 kolom: slider memakai satu baris penuh di posisi urutan yang dipilih.
+function placeTiles(grid, items) {
     const used = new Set();
     let rows = 0;
-    for (const {actor, size} of tiles) {
-        const [w, h] = SPANS[size];
+    let minRow = 0;
+    for (const item of items) {
+        const {actor} = item;
+        if (item.type === 'slider') {
+            let row = minRow;
+            while (Array.from({length: 4}, (_, col) => `${col},${row}`)
+                .some(cell => used.has(cell)))
+                row++;
+            for (let col = 0; col < 4; col++)
+                used.add(`${col},${row}`);
+            actor.set_position(0, row * STEP);
+            actor.set_size(CONTENT_WIDTH, SMALL);
+            rows = Math.max(rows, row + 1);
+            minRow = row + 1;
+            continue;
+        }
+        const [w, h] = SPANS[item.size];
         const cells = (c, r) => Array.from({length: w * h},
             (_, i) => `${c + i % w},${r + Math.floor(i / w)}`);
-        let col = 0, row = 0;
+        let col = 0, row = minRow;
         while (col + w > 4 || cells(col, row).some(k => used.has(k))) {
             if (++col >= 4) {
                 col = 0;
@@ -655,24 +670,13 @@ export default class ControlCenterExtension extends Extension {
         this._powerModeButton = makeCircle(
             'power-profile-balanced-symbolic', 'Power Mode', () => this._openPowerModeMenu());
 
-        for (const tile of [this._powerModeButton, this._wifiTile, this._mediaTile, this._bluetoothButton,
-            this._airplaneButton, this._focusTile, this._mirrorButton, this._caffeineButton])
-            grid.add_child(tile);
-        content.add_child(grid);
-
         this._brightnessTile = makeSliderTile(
             'Display', 'display-brightness-symbolic', 'weather-clear-symbolic', 'cc-brightness-fill',
             value => this._controller.setBrightness(value), 0.65);
-        this._sliderContainer = new St.BoxLayout({
-            orientation: Clutter.Orientation.VERTICAL,
-            style_class: 'cc-slider-stack',
-        });
-        this._sliderContainer.add_child(this._brightnessTile);
         this._volumeTile = makeSliderTile(
             'Sound', 'audio-volume-low-symbolic', 'audio-volume-high-symbolic', 'cc-volume-fill',
             value => this._controller.setVolume(value), 0.72,
             () => this._controller.toggleMute());
-        content.add_child(this._volumeTile);
         const outputButton = new St.Button({
             can_focus: true,
             track_hover: true,
@@ -681,9 +685,12 @@ export default class ControlCenterExtension extends Extension {
         outputButton.set_child(icon('pan-end-symbolic', 12, 'cc-slider-icon'));
         outputButton.connect('clicked', () => this._openSoundMenu());
         this._volumeTile._ccHeading.add_child(outputButton);
-        this._sliderContainer.add_child(this._volumeTile);
-        content.add_child(this._sliderContainer);
-        this._applySliderOrder();
+
+        for (const tile of [this._powerModeButton, this._wifiTile, this._mediaTile, this._bluetoothButton,
+            this._airplaneButton, this._focusTile, this._mirrorButton, this._caffeineButton,
+            this._brightnessTile, this._volumeTile])
+            grid.add_child(tile);
+        content.add_child(grid);
 
         const editControlRow = new St.BoxLayout({
             x_expand: true,
@@ -833,7 +840,7 @@ export default class ControlCenterExtension extends Extension {
             power: 'power-mode-tile-size',
         };
         this._tileSizeSignals = [];
-        for (const key of [...Object.values(this._tileSizeKeys), 'extra-tile-sizes', 'tile-order', 'slider-order']) {
+        for (const key of [...Object.values(this._tileSizeKeys), 'extra-tile-sizes', 'tile-order']) {
             const signal = this._settings.connect(`changed::${key}`, () => {
                 this._applyAllTileSizes();
             });
@@ -871,37 +878,9 @@ export default class ControlCenterExtension extends Extension {
         this._registryGrid = null;
     }
 
-    _applySliderOrder() {
-        if (!this._sliderContainer || !this._settings)
-            return;
-
-        const sliders = {
-            display: this._brightnessTile,
-            sound: this._volumeTile,
-        };
-        const savedOrder = this._settings.get_strv('slider-order');
-        const order = ['display', 'sound']
-            .sort((a, b) => {
-                const ai = savedOrder.indexOf(a);
-                const bi = savedOrder.indexOf(b);
-                return (ai < 0 ? savedOrder.length : ai) -
-                    (bi < 0 ? savedOrder.length : bi);
-            });
-
-        for (const id of order) {
-            const actor = sliders[id];
-            if (!actor)
-                continue;
-            this._sliderContainer.remove_child(actor);
-            this._sliderContainer.add_child(actor);
-        }
-    }
-
     _applyAllTileSizes() {
         if (!this._grid || !this._settings)
             return;
-        this._applySliderOrder();
-
         // Urutan default; urutan pilihan pengguna diterapkan di bawah.
         const tiles = [
             ['wifi', this._wifiTile],
@@ -920,6 +899,10 @@ export default class ControlCenterExtension extends Extension {
                 styleTile(actor, size);
             return {id: name, actor, size};
         });
+        tiles.push(
+            {id: 'display', actor: this._brightnessTile, type: 'slider'},
+            {id: 'sound', actor: this._volumeTile, type: 'slider'}
+        );
         const extraSizes = this._settings.get_value('extra-tile-sizes').deepUnpack();
         const addTile = (id, actor, value) => {
             const size = SPANS[value] ? value : 'small';
