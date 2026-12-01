@@ -62,9 +62,5 @@
       <default>[]</default>
       <summary>Order of Control Center tiles</summary>
     </key>
-    <key name="slider-order" type="as">
-      <default>[]</default>
-      <summary>Order of Display and Sound sliders</summary>
-    </key>
   </schema>
 </schemalist>
