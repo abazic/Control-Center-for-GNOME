@@ -59,6 +59,7 @@ When the custom Control Center popup is open, the extension can discover eligibl
 - Translucent CSS fallback styling when Blur my Shell is not installed or not providing blur.
 - **Reorder tiles** — open Preferences → Tiles, then drag a tile using the handle on the left to change its position in the Control Center. Use **Reset Order** to restore the default order.
 - **Reorder all controls together** — Display and Sound appear in Preferences → Tiles alongside regular tiles and third-party toggles. Drag either slider row anywhere in the same list to place it between other tiles. Sliders remain full-width and do not have tile-size settings.
+- **Live layout preview** — enable **Show Control Center** in Preferences to keep the menu open beside the settings window while reordering tiles and adjusting sizes. The preview closes automatically when Preferences is closed.
 - **Per-tile size settings** — choose **Small**, **Medium**, or **Large** independently for each built-in tile and discovered third-party Quick Settings tile.
   - Small: 60 × 60 px
   - Medium: 130 × 60 px
