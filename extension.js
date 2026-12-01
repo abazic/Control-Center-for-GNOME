@@ -663,7 +663,11 @@ export default class ControlCenterExtension extends Extension {
         this._brightnessTile = makeSliderTile(
             'Display', 'display-brightness-symbolic', 'weather-clear-symbolic', 'cc-brightness-fill',
             value => this._controller.setBrightness(value), 0.65);
-        content.add_child(this._brightnessTile);
+        this._sliderContainer = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            style_class: 'cc-slider-stack',
+        });
+        this._sliderContainer.add_child(this._brightnessTile);
         this._volumeTile = makeSliderTile(
             'Sound', 'audio-volume-low-symbolic', 'audio-volume-high-symbolic', 'cc-volume-fill',
             value => this._controller.setVolume(value), 0.72,
@@ -677,6 +681,9 @@ export default class ControlCenterExtension extends Extension {
         outputButton.set_child(icon('pan-end-symbolic', 12, 'cc-slider-icon'));
         outputButton.connect('clicked', () => this._openSoundMenu());
         this._volumeTile._ccHeading.add_child(outputButton);
+        this._sliderContainer.add_child(this._volumeTile);
+        content.add_child(this._sliderContainer);
+        this._applySliderOrder();
 
         const editControlRow = new St.BoxLayout({
             x_expand: true,
@@ -826,7 +833,7 @@ export default class ControlCenterExtension extends Extension {
             power: 'power-mode-tile-size',
         };
         this._tileSizeSignals = [];
-        for (const key of [...Object.values(this._tileSizeKeys), 'extra-tile-sizes', 'tile-order']) {
+        for (const key of [...Object.values(this._tileSizeKeys), 'extra-tile-sizes', 'tile-order', 'slider-order']) {
             const signal = this._settings.connect(`changed::${key}`, () => {
                 this._applyAllTileSizes();
             });
@@ -864,9 +871,36 @@ export default class ControlCenterExtension extends Extension {
         this._registryGrid = null;
     }
 
+    _applySliderOrder() {
+        if (!this._sliderContainer || !this._settings)
+            return;
+
+        const sliders = {
+            display: this._brightnessTile,
+            sound: this._volumeTile,
+        };
+        const savedOrder = this._settings.get_strv('slider-order');
+        const order = ['display', 'sound']
+            .sort((a, b) => {
+                const ai = savedOrder.indexOf(a);
+                const bi = savedOrder.indexOf(b);
+                return (ai < 0 ? savedOrder.length : ai) -
+                    (bi < 0 ? savedOrder.length : bi);
+            });
+
+        for (const id of order) {
+            const actor = sliders[id];
+            if (!actor)
+                continue;
+            this._sliderContainer.remove_child(actor);
+            this._sliderContainer.add_child(actor);
+        }
+    }
+
     _applyAllTileSizes() {
         if (!this._grid || !this._settings)
             return;
+        this._applySliderOrder();
 
         // Urutan default; urutan pilihan pengguna diterapkan di bawah.
         const tiles = [
