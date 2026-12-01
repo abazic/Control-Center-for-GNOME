@@ -148,6 +148,7 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
             if (pending)
                 GLib.Source.remove(pending);
             pending = 0;
+            settings.set_boolean('show-control-center', false);
             return false;
         });
 
@@ -159,6 +160,21 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
         resetButton.connect('clicked', () => settings.reset('tile-order'));
         tilesGroup.set_header_suffix(resetButton);
         page.add(tilesGroup);
+
+        const previewGroup = new Adw.PreferencesGroup({
+            title: 'Live preview',
+            description: 'Keep the Control Center menu open while arranging tiles in Preferences.',
+        });
+        const showControlCenterRow = new Adw.SwitchRow({
+            title: 'Show Control Center',
+            subtitle: 'Display the Control Center beside Preferences for a live layout preview.',
+        });
+        showControlCenterRow.active = settings.get_boolean('show-control-center');
+        showControlCenterRow.connect('notify::active', () => {
+            settings.set_boolean('show-control-center', showControlCenterRow.active);
+        });
+        previewGroup.add(showControlCenterRow);
+        page.add(previewGroup);
 
         const integrationGroup = new Adw.PreferencesGroup({
             title: 'System integration',
