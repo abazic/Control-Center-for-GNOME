@@ -30,15 +30,63 @@ const CAFFEINE_TOGGLE_KEY = 'cli-toggle';
 const SPANS = {small: [1, 1], medium: [2, 1], large: [2, 2]};
 const STEP = SMALL + SPACING;
 
-// Grid 4 kolom: setiap tile menempati slot kosong pertama yang muat.
-function placeTiles(grid, tiles) {
+// GNOME Shell does not expose a stable API for reading built-in Quick Settings
+// toggles. Keep those version-sensitive lookups in this adapter.
+function getNativeQuickSettings() {
+    return Main.panel.statusArea.quickSettings ?? null;
+}
+
+function getNativeQuickSettingsGrid() {
+    return getNativeQuickSettings()?.menu?._grid ?? null;
+}
+
+function getNativeQuickSettingsToggle(name) {
+    const quickSettings = getNativeQuickSettings();
+    switch (name) {
+    case 'wifi':
+        return quickSettings?._network?._wirelessToggle ?? null;
+    case 'bluetooth':
+        return quickSettings?._bluetooth?.quickSettingsItems?.[0] ?? null;
+    case 'sound':
+        return quickSettings?._volumeOutput?.quickSettingsItems?.[0] ?? null;
+    case 'power':
+        return quickSettings?._powerProfiles?.quickSettingsItems?.[0] ?? null;
+    case 'focus':
+        return quickSettings?._doNotDisturb?.quickSettingsItems?.[0] ?? null;
+    case 'airplane':
+        return quickSettings?._rfkill?.quickSettingsItems?.[0] ?? null;
+    case 'background-apps':
+        return quickSettings?._backgroundApps?.quickSettingsItems?.[0] ?? null;
+    default:
+        return null;
+    }
+}
+
+
+// Grid 4 kolom: slider memakai satu baris penuh di posisi urutan yang dipilih.
+function placeTiles(grid, items) {
     const used = new Set();
     let rows = 0;
-    for (const {actor, size} of tiles) {
-        const [w, h] = SPANS[size];
+    let minRow = 0;
+    for (const item of items) {
+        const {actor} = item;
+        if (item.type === 'slider') {
+            let row = minRow;
+            while (Array.from({length: 4}, (_, col) => `${col},${row}`)
+                .some(cell => used.has(cell)))
+                row++;
+            for (let col = 0; col < 4; col++)
+                used.add(`${col},${row}`);
+            actor.set_position(0, row * STEP);
+            actor.set_size(CONTENT_WIDTH, SMALL);
+            rows = Math.max(rows, row + 1);
+            minRow = row + 1;
+            continue;
+        }
+        const [w, h] = SPANS[item.size];
         const cells = (c, r) => Array.from({length: w * h},
             (_, i) => `${c + i % w},${r + Math.floor(i / w)}`);
-        let col = 0, row = 0;
+        let col = 0, row = minRow;
         while (col + w > 4 || cells(col, row).some(k => used.has(k))) {
             if (++col >= 4) {
                 col = 0;
@@ -147,31 +195,59 @@ function makeSubRow(tile, status) {
     return row;
 }
 
-// Ratakan isi menu GNOME (termasuk section dan submenu) menjadi daftar biasa.
+// PopupMenu does not expose a public iterator or selection-state API.
+// Keep the required Shell-internal lookups in this compatibility adapter.
+function getPopupMenuItems(menu) {
+    return menu?._getMenuItems?.() ?? [];
+}
+
+function isPopupMenuSection(item) {
+    return item instanceof PopupMenu.PopupMenuSection ||
+        typeof item._getMenuItems === 'function';
+}
+
+function getPopupMenuDeviceSection(item) {
+    return item._mainSection ?? null;
+}
+
+function getPopupMenuItemLabel(item) {
+    return item.label?.text ?? item._label?.text ?? '';
+}
+
+function isPopupMenuItemSelected(item) {
+    return Boolean(item._selectedIcon?.visible || item.state ||
+        item._ornament === PopupMenu.Ornament.CHECK ||
+        item._ornament === PopupMenu.Ornament.DOT);
+}
+
+// Flatten GNOME menus, including sections, device groups and submenus.
 function collectMenuEntries(menu, entries = []) {
-    for (const item of menu?._getMenuItems?.() ?? []) {
-        if (item._getMenuItems) { // PopupMenuSection
+    for (const item of getPopupMenuItems(menu)) {
+        if (isPopupMenuSection(item)) {
             if (item.actor.visible)
                 collectMenuEntries(item, entries);
             continue;
         }
+
         if (!item.visible)
             continue;
-        if (item._mainSection) { // pembungkus per perangkat Wi-Fi
-            collectMenuEntries(item._mainSection, entries);
+
+        const deviceSection = getPopupMenuDeviceSection(item);
+        if (deviceSection) {
+            collectMenuEntries(deviceSection, entries);
             continue;
         }
-        if (item.menu) { // submenu
+
+        if (item.menu) {
             collectMenuEntries(item.menu, entries);
             continue;
         }
-        const text = item.label?.text ?? item._label?.text;
+
+        const text = getPopupMenuItemLabel(item);
         if (!text)
-            continue; // separator
-        const selected = Boolean(item._selectedIcon?.visible || item.state ||
-            item._ornament === PopupMenu.Ornament.CHECK ||
-            item._ornament === PopupMenu.Ornament.DOT);
-        entries.push({item, text, selected});
+            continue;
+
+        entries.push({item, text, selected: isPopupMenuItemSelected(item)});
     }
     return entries;
 }
@@ -506,6 +582,10 @@ export default class ControlCenterExtension extends Extension {
             'changed::hide-native-quick-settings',
             () => this._syncNativeQuickSettingsVisibility()
         );
+        this._showControlCenterSignal = this._settings.connect(
+            'changed::show-control-center',
+            () => this._syncControlCenterPreview()
+        );
         this._initCaffeineIntegration();
         this._mediaController = new MediaController(state => {
             this._mediaState = state;
@@ -539,11 +619,99 @@ export default class ControlCenterExtension extends Extension {
         Main.panel.addToStatusArea(this.uuid, this._indicator);
         this._placeAfterQuickSettings();
         this._queueQuickSettingsIntegration();
+        this._syncControlCenterPreview();
+    }
+
+    _syncControlCenterPreview() {
+        if (!this._indicator || !this._settings || this._destroying)
+            return;
+
+        if (this._settings.get_boolean('show-control-center')) {
+            this._indicator.menu.close();
+            this._showControlCenterPreview();
+            this._watchExtraToggles(true);
+        } else {
+            this._hideControlCenterPreview();
+            this._indicator.menu.close();
+            this._watchExtraToggles(false);
+        }
+    }
+
+    _showControlCenterPreview() {
+        if (!this._root || !this._menuItem)
+            return;
+
+        if (!this._previewActor) {
+            const parent = this._root.get_parent();
+            parent?.remove_child(this._root);
+
+            this._previewActor = new St.Widget({
+                layout_manager: new Clutter.BinLayout(),
+                reactive: true,
+                track_hover: true,
+                style_class: 'cc-control-center-menu',
+            });
+            this._previewActor.add_child(this._root);
+            Main.uiGroup.add_child(this._previewActor);
+        }
+
+        this._syncControlCenterPreviewGeometry();
+    }
+
+    _syncControlCenterPreviewGeometry() {
+        if (!this._previewActor || !this._root || !this._content)
+            return;
+
+        const [, naturalHeight] = this._content.get_preferred_height(CONTENT_WIDTH);
+        const height = Math.max(1, Math.ceil(naturalHeight));
+        this._root.set_size(CONTENT_WIDTH, height);
+        this._previewActor.set_size(CONTENT_WIDTH, height);
+
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return;
+
+        const width = CONTENT_WIDTH;
+        const gap = 16;
+        const margin = 20;
+        const focusedWindow = global.display.get_focus_window();
+        const rect = focusedWindow?.get_frame_rect();
+        let x = monitor.x + monitor.width - width - margin;
+        let y = monitor.y + 64;
+
+        if (rect) {
+            const right = rect.x + rect.width + gap;
+            const left = rect.x - width - gap;
+            if (right + width <= monitor.x + monitor.width - margin)
+                x = right;
+            else if (left >= monitor.x + margin)
+                x = left;
+            y = rect.y;
+        }
+
+        x = Math.max(monitor.x + margin,
+            Math.min(x, monitor.x + monitor.width - width - margin));
+        y = Math.max(monitor.y + 48,
+            Math.min(y, monitor.y + monitor.height - height - margin));
+        this._previewActor.set_position(Math.round(x), Math.round(y));
+        Main.uiGroup.set_child_above_sibling(this._previewActor, null);
+    }
+
+    _hideControlCenterPreview() {
+        if (!this._previewActor)
+            return;
+
+        if (this._root) {
+            this._root.get_parent()?.remove_child(this._root);
+            this._menuItem?.add_child(this._root);
+        }
+        this._previewActor.destroy();
+        this._previewActor = null;
     }
 
     // Posisi default: tepat di sebelah kanan ikon Quick Settings.
     _placeAfterQuickSettings() {
-        const anchor = Main.panel.statusArea.quickSettings?.container;
+        const anchor = getNativeQuickSettings()?.container;
         const box = anchor?.get_parent();
         const {container} = this._indicator;
         if (!box)
@@ -594,20 +762,13 @@ export default class ControlCenterExtension extends Extension {
         this._powerModeButton = makeCircle(
             'power-profile-balanced-symbolic', 'Power Mode', () => this._openPowerModeMenu());
 
-        for (const tile of [this._powerModeButton, this._wifiTile, this._mediaTile, this._bluetoothButton,
-            this._airplaneButton, this._focusTile, this._mirrorButton, this._caffeineButton])
-            grid.add_child(tile);
-        content.add_child(grid);
-
         this._brightnessTile = makeSliderTile(
             'Display', 'display-brightness-symbolic', 'weather-clear-symbolic', 'cc-brightness-fill',
             value => this._controller.setBrightness(value), 0.65);
-        content.add_child(this._brightnessTile);
         this._volumeTile = makeSliderTile(
             'Sound', 'audio-volume-low-symbolic', 'audio-volume-high-symbolic', 'cc-volume-fill',
             value => this._controller.setVolume(value), 0.72,
             () => this._controller.toggleMute());
-        content.add_child(this._volumeTile);
         const outputButton = new St.Button({
             can_focus: true,
             track_hover: true,
@@ -616,6 +777,12 @@ export default class ControlCenterExtension extends Extension {
         outputButton.set_child(icon('pan-end-symbolic', 12, 'cc-slider-icon'));
         outputButton.connect('clicked', () => this._openSoundMenu());
         this._volumeTile._ccHeading.add_child(outputButton);
+
+        for (const tile of [this._powerModeButton, this._wifiTile, this._mediaTile, this._bluetoothButton,
+            this._airplaneButton, this._focusTile, this._mirrorButton, this._caffeineButton,
+            this._brightnessTile, this._volumeTile])
+            grid.add_child(tile);
+        content.add_child(grid);
 
         const editControlRow = new St.BoxLayout({
             x_expand: true,
@@ -647,6 +814,7 @@ export default class ControlCenterExtension extends Extension {
         root.add_child(this._buildPopup());
         this._root = root;
         item.add_child(root);
+        this._menuItem = item;
         this._indicator.menu.addMenuItem(item);
         this._syncSystemState();
         this._applyAllTileSizes();
@@ -731,7 +899,7 @@ export default class ControlCenterExtension extends Extension {
             1,
             () => {
                 attempts++;
-                const quickSettings = Main.panel.statusArea.quickSettings;
+                const quickSettings = getNativeQuickSettings();
                 const container = quickSettings?.container;
 
                 if (!container) {
@@ -768,7 +936,7 @@ export default class ControlCenterExtension extends Extension {
             const signal = this._settings.connect(`changed::${key}`, () => {
                 this._applyAllTileSizes();
             });
-            this._tileSizeSignals.push(signal);
+            this._tileSizeSignals.push([this._settings, signal]);
         }
         this._watchToggleRegistry();
     }
@@ -780,7 +948,7 @@ export default class ControlCenterExtension extends Extension {
                 return;
             this._registrySource = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
                 this._registrySource = 0;
-                const grid = Main.panel.statusArea.quickSettings?.menu?._grid;
+                const grid = getNativeQuickSettingsGrid();
                 if (grid && !this._registrySignal) {
                     this._registryGrid = grid;
                     this._registrySignal = grid.connect('child-added', queue);
@@ -805,7 +973,6 @@ export default class ControlCenterExtension extends Extension {
     _applyAllTileSizes() {
         if (!this._grid || !this._settings)
             return;
-
         // Urutan default; urutan pilihan pengguna diterapkan di bawah.
         const tiles = [
             ['wifi', this._wifiTile],
@@ -832,6 +999,10 @@ export default class ControlCenterExtension extends Extension {
         };
         addTile('power', this._powerModeButton,
             this._settings.get_string(this._tileSizeKeys.power));
+        tiles.push(
+            {id: 'display', actor: this._brightnessTile, type: 'slider'},
+            {id: 'sound', actor: this._volumeTile, type: 'slider'}
+        );
         for (const {actor, id} of this._extraTiles ?? [])
             addTile(`extra:${id}`, actor, extraSizes[id]);
 
@@ -844,43 +1015,77 @@ export default class ControlCenterExtension extends Extension {
         tiles.sort((a, b) => rank(a) - rank(b));
         placeTiles(this._grid, tiles);
         this._syncSubtitles();
+        this._syncControlCenterPreviewGeometry();
     }
 
     _syncNativeQuickSettingsVisibility() {
-        const quickSettings = Main.panel.statusArea.quickSettings;
+        const quickSettings = getNativeQuickSettings();
         const container = quickSettings?.container;
         if (!container) {
+            if (this._nativeQuickSettings)
+                this._restoreNativeQuickSettings();
             if (this._settings?.get_boolean('hide-native-quick-settings'))
                 this._queueQuickSettingsIntegration();
             return;
         }
+
+        if (this._nativeQuickSettings && this._nativeQuickSettings !== quickSettings)
+            this._setQuickSettingsLocked(this._nativeQuickSettings, false);
 
         this._nativeQuickSettings = quickSettings;
         this._setQuickSettingsLocked(quickSettings,
             this._settings?.get_boolean('hide-native-quick-settings'));
     }
 
-    // Ikon tetap tampil di panel, tetapi popup-nya tidak bisa dibuka.
+    // Keep the panel icon visible while blocking pointer and keyboard activation.
     _setQuickSettingsLocked(quickSettings, locked) {
-        quickSettings.container.show();
-        quickSettings.reactive = !locked;
-        quickSettings.can_focus = !locked;
-        quickSettings.track_hover = !locked;
-
         const {menu} = quickSettings;
+
         if (locked) {
+            if (this._lockedMenu === menu)
+                return;
+
+            if (this._lockedMenu)
+                this._restoreNativeQuickSettings();
+
+            this._lockedQuickSettingsState = {
+                quickSettings,
+                menu,
+                reactive: quickSettings.reactive,
+                canFocus: quickSettings.can_focus,
+                trackHover: quickSettings.track_hover,
+                hadOwnOpen: Object.prototype.hasOwnProperty.call(menu, 'open'),
+                open: menu.open,
+            };
+
+            quickSettings.container.show();
+            quickSettings.reactive = false;
+            quickSettings.can_focus = false;
+            quickSettings.track_hover = false;
+
             menu.close();
-            // Keluarkan dari pengelola menu panel, agar tidak ikut terbuka saat
-            // kursor digeser dari menu lain.
             Main.panel.menuManager.removeMenu(menu);
-            // Tahan juga pemanggilan langsung, misalnya Super+S.
             menu.open = () => false;
             this._lockedMenu = menu;
-        } else if (this._lockedMenu === menu) {
-            delete menu.open;
-            Main.panel.menuManager.addMenu(menu);
-            this._lockedMenu = null;
+            return;
         }
+
+        if (this._lockedMenu !== menu)
+            return;
+
+        const state = this._lockedQuickSettingsState;
+        if (state?.hadOwnOpen)
+            menu.open = state.open;
+        else
+            delete menu.open;
+
+        quickSettings.reactive = state?.reactive ?? true;
+        quickSettings.can_focus = state?.canFocus ?? true;
+        quickSettings.track_hover = state?.trackHover ?? true;
+        Main.panel.menuManager.addMenu(menu);
+
+        this._lockedMenu = null;
+        this._lockedQuickSettingsState = null;
     }
 
     _restoreNativeQuickSettings() {
@@ -889,8 +1094,9 @@ export default class ControlCenterExtension extends Extension {
             this._quickSettingsSource = 0;
         }
 
-        if (this._nativeQuickSettings)
-            this._setQuickSettingsLocked(this._nativeQuickSettings, false);
+        const lockedQuickSettings = this._lockedQuickSettingsState?.quickSettings;
+        if (lockedQuickSettings)
+            this._setQuickSettingsLocked(lockedQuickSettings, false);
         this._nativeQuickSettings = null;
     }
 
@@ -1002,40 +1208,39 @@ export default class ControlCenterExtension extends Extension {
 
     _openWifiMenu() {
         this._showMenuOverlay('Wi-Fi',
-            Main.panel.statusArea.quickSettings?._network?._wirelessToggle);
+            getNativeQuickSettingsToggle('wifi'));
     }
 
     _openBluetoothMenu() {
         this._showMenuOverlay('Bluetooth',
-            Main.panel.statusArea.quickSettings?._bluetooth?.quickSettingsItems?.[0]);
+            getNativeQuickSettingsToggle('bluetooth'));
     }
 
     _openSoundMenu() {
         this._showMenuOverlay('Sound Output',
-            Main.panel.statusArea.quickSettings?._volumeOutput?.quickSettingsItems?.[0]);
+            getNativeQuickSettingsToggle('sound'));
     }
 
     _openPowerModeMenu() {
         this._showMenuOverlay('Power Mode',
-            Main.panel.statusArea.quickSettings?._powerProfiles?.quickSettingsItems?.[0]);
+            getNativeQuickSettingsToggle('power'));
     }
 
     // Toggle Quick Settings yang belum punya tile khusus.
     _findExtraToggles() {
-        const quickSettings = Main.panel.statusArea.quickSettings;
         const handled = new Set([
-            quickSettings?._network?._wirelessToggle,
-            quickSettings?._bluetooth?.quickSettingsItems?.[0],
-            quickSettings?._powerProfiles?.quickSettingsItems?.[0],
-            quickSettings?._doNotDisturb?.quickSettingsItems?.[0],
-            quickSettings?._rfkill?.quickSettingsItems?.[0],
-            quickSettings?._backgroundApps?.quickSettingsItems?.[0],
+            getNativeQuickSettingsToggle('wifi'),
+            getNativeQuickSettingsToggle('bluetooth'),
+            getNativeQuickSettingsToggle('power'),
+            getNativeQuickSettingsToggle('focus'),
+            getNativeQuickSettingsToggle('airplane'),
+            getNativeQuickSettingsToggle('background-apps'),
             Main.extensionManager.lookup(CAFFEINE_UUID)?.stateObj
                 ?._caffeineIndicator?.quickSettingsItems?.[0],
             Main.extensionManager.lookup(MIRROR_UUID)?.stateObj
                 ?._indicator?.quickSettingsItems?.[0],
         ]);
-        const items = quickSettings?.menu?._grid?.get_children() ?? [];
+        const items = getNativeQuickSettingsGrid()?.get_children() ?? [];
         return items.filter(item => item.visible && 'checked' in item &&
             item.title && !handled.has(item));
     }
@@ -1085,15 +1290,14 @@ export default class ControlCenterExtension extends Extension {
 
     // Keterangan diambil dari toggle asli, misalnya nama Wi-Fi atau profil daya.
     _syncSubtitles() {
-        const quickSettings = Main.panel.statusArea.quickSettings;
         const first = indicator => indicator?.quickSettingsItems?.[0];
         const extension = uuid => Main.extensionManager.lookup(uuid)?.stateObj;
         const entries = [
-            [this._wifiTile, quickSettings?._network?._wirelessToggle, true],
-            [this._bluetoothButton, first(quickSettings?._bluetooth), true],
-            [this._airplaneButton, first(quickSettings?._rfkill), false],
-            [this._focusTile, first(quickSettings?._doNotDisturb), false],
-            [this._powerModeButton, first(quickSettings?._powerProfiles), true],
+            [this._wifiTile, getNativeQuickSettingsToggle('wifi'), true],
+            [this._bluetoothButton, getNativeQuickSettingsToggle('bluetooth'), true],
+            [this._airplaneButton, getNativeQuickSettingsToggle('airplane'), false],
+            [this._focusTile, getNativeQuickSettingsToggle('focus'), false],
+            [this._powerModeButton, getNativeQuickSettingsToggle('power'), true],
             [this._mirrorButton, first(extension(MIRROR_UUID)?._indicator), true],
             [this._caffeineButton, first(extension(CAFFEINE_UUID)?._caffeineIndicator), true],
             ...(this._extraTiles ?? []).map(({actor, toggle}) => [actor, toggle, true]),
@@ -1148,6 +1352,7 @@ export default class ControlCenterExtension extends Extension {
     }
 
     _openPreferences() {
+        this._settings?.set_boolean('show-control-center', false);
         this._indicator?.menu.close();
         Main.extensionManager.openExtensionPrefs(this.uuid, '', {});
     }
@@ -1225,36 +1430,52 @@ export default class ControlCenterExtension extends Extension {
 
     disable() {
         this._destroying = true;
+
         this._unwatchToggleRegistry();
         this._closeMenuOverlay();
+        this._hideControlCenterPreview();
         this._watchExtraToggles(false);
-        this._extraTiles = [];
+
         if (this._settings && this._hideQuickSettingsSignal)
             this._settings.disconnect(this._hideQuickSettingsSignal);
         this._hideQuickSettingsSignal = 0;
-        for (const signal of this._tileSizeSignals ?? [])
-            this._settings?.disconnect(signal);
+        if (this._settings && this._showControlCenterSignal)
+            this._settings.disconnect(this._showControlCenterSignal);
+        this._showControlCenterSignal = 0;
+
+        for (const [settings, signal] of this._tileSizeSignals ?? [])
+            settings.disconnect(signal);
         this._tileSizeSignals = [];
         this._tileSizeKeys = null;
-        this._settings = null;
+
+        if (this._caffeineSettings && this._caffeineSignal)
+            this._caffeineSettings.disconnect(this._caffeineSignal);
+        this._caffeineSignal = 0;
+        this._caffeineSettings = null;
+
         this._restoreNativeQuickSettings();
-        this._settings = null;
+
+        this._mediaController?.destroy();
+        this._mediaController = null;
+        this._controller?.destroy();
+        this._controller = null;
+
+        if (this._indicator && this._menuStateSignal)
+            this._indicator.menu.disconnect(this._menuStateSignal);
+        this._menuStateSignal = 0;
+
+        // Destroy the menu item while its widget tree is still owned by the menu.
+        // This also destroys the content, grid, popup and dynamically-created tiles.
+        this._menuItem?.destroy();
+        this._menuItem = null;
+        this._extraTiles = [];
         this._content = null;
         this._grid = null;
         this._root = null;
         this._popup = null;
         this._editControlRow = null;
-        if (this._caffeineSettings && this._caffeineSignal)
-            this._caffeineSettings.disconnect(this._caffeineSignal);
-        this._caffeineSignal = 0;
-        this._caffeineSettings = null;
-        this._mediaController?.destroy();
-        this._mediaController = null;
-        this._controller?.destroy();
-        this._controller = null;
-        if (this._indicator && this._menuStateSignal)
-            this._indicator.menu.disconnect(this._menuStateSignal);
-        this._menuStateSignal = 0;
+
+        this._settings = null;
         this._indicator?.destroy();
         this._indicator = null;
     }

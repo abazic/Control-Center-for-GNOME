@@ -33,6 +33,8 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
             ['mirror', 'Mirror'],
             ['caffeine', 'Caffeine'],
             ['power', 'Power Mode'],
+            ['display', 'Display'],
+            ['sound', 'Sound'],
         ];
         const sizeKey = id => id === 'power' ? 'power-mode-tile-size' : `${id}-tile-size`;
 
@@ -51,6 +53,7 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
             return tiles.sort((x, y) => rank(x) - rank(y));
         };
 
+        const isSlider = tile => tile.id === 'display' || tile.id === 'sound';
         const getSize = tile => tile.extra
             ? settings.get_value('extra-tile-sizes').deepUnpack()[tile.extra]
             : settings.get_string(sizeKey(tile.id));
@@ -109,15 +112,18 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
                 tilesGroup.remove(row);
             const tiles = listTiles();
             rows = tiles.map(tile => {
-                const row = new Adw.ComboRow({
-                    title: tile.title,
-                    use_markup: false,
-                    model: Gtk.StringList.new(['Small', 'Medium', 'Large']),
-                });
-                row.selected = Math.max(0, sizeValues.indexOf(getSize(tile)));
-                row.connect('notify::selected', () =>
-                    setSize(tile, sizeValues[row.selected] ?? 'small'));
-
+                const row = isSlider(tile)
+                    ? new Adw.ActionRow({title: tile.title, subtitle: 'Full-width slider'})
+                    : new Adw.ComboRow({
+                        title: tile.title,
+                        use_markup: false,
+                        model: Gtk.StringList.new(['Small', 'Medium', 'Large']),
+                    });
+                if (!isSlider(tile)) {
+                    row.selected = Math.max(0, sizeValues.indexOf(getSize(tile)));
+                    row.connect('notify::selected', () =>
+                        setSize(tile, sizeValues[row.selected] ?? 'small'));
+                }
                 row.add_prefix(makeDragHandle(row, tile.id));
                 tilesGroup.add(row);
                 return row;
@@ -142,6 +148,7 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
             if (pending)
                 GLib.Source.remove(pending);
             pending = 0;
+            settings.set_boolean('show-control-center', false);
             return false;
         });
 
@@ -153,6 +160,21 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
         resetButton.connect('clicked', () => settings.reset('tile-order'));
         tilesGroup.set_header_suffix(resetButton);
         page.add(tilesGroup);
+
+        const previewGroup = new Adw.PreferencesGroup({
+            title: 'Live preview',
+            description: 'Keep the Control Center menu open while arranging tiles in Preferences.',
+        });
+        const showControlCenterRow = new Adw.SwitchRow({
+            title: 'Show Control Center',
+            subtitle: 'Display the Control Center beside Preferences for a live layout preview.',
+        });
+        showControlCenterRow.active = settings.get_boolean('show-control-center');
+        showControlCenterRow.connect('notify::active', () => {
+            settings.set_boolean('show-control-center', showControlCenterRow.active);
+        });
+        previewGroup.add(showControlCenterRow);
+        page.add(previewGroup);
 
         const integrationGroup = new Adw.PreferencesGroup({
             title: 'System integration',

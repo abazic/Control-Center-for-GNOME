@@ -41,6 +41,10 @@
       <summary>Caffeine tile size</summary>
       <description>Display size for the Caffeine tile.</description>
     </key>
+    <key name="show-control-center" type="b">
+      <default>false</default>
+      <summary>Show Control Center while editing preferences</summary>
+    </key>
     <key name="hide-native-quick-settings" type="b">
       <default>true</default>
       <summary>Hide native GNOME Quick Settings</summary>
