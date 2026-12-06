@@ -171,6 +171,15 @@
     color: #ffffff;
 }
 
+.cc-artwork.cc-artwork-has-image {
+    padding: 0;
+    background-color: transparent;
+}
+
+.cc-artwork-image {
+    border-radius: 10px;
+}
+
 .cc-media-copy {
     spacing: 1px;
 }
