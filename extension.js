@@ -279,7 +279,7 @@ const BACKDROP_INTENSITY_KEY = 'backdrop-blur-intensity';
 const BACKDROP_ENABLED_KEY = 'backdrop-blur-enabled';
 
 function getBackdropBlurRadius(settings) {
-    return Math.max(1, Math.round(settings.get_int(BACKDROP_INTENSITY_KEY) * 0.92));
+    return Math.round(settings.get_int(BACKDROP_INTENSITY_KEY) * 0.92);
 }
 
 const FEATHER_DECLARATIONS = `
@@ -817,23 +817,23 @@ export default class ControlCenterExtension extends Extension {
         if (!this._settings || this._destroying)
             return;
 
-        if (!this._settings.get_boolean(BACKDROP_ENABLED_KEY)) {
+        if (!this._settings.get_boolean(BACKDROP_ENABLED_KEY) ||
+            this._settings.get_int(BACKDROP_INTENSITY_KEY) === 0) {
             this._watchBackdrop(false);
             return;
         }
 
-        if (this._backdrop?._ccBlurEffect) {
-            this._backdrop._ccBlurEffect.radius =
-                getBackdropBlurRadius(this._settings);
-            this._backdrop._ccBlurEffect.queue_repaint();
-        }
+        if (this._backdrop?._ccBlurEffect)
+            this._backdrop._ccBlurEffect.set_radius(getBackdropBlurRadius(this._settings));
 
         if (this._backdropOpen)
             this._watchBackdrop(true);
     }
 
     _watchBackdrop(isOpen) {
-        isOpen = isOpen && this._settings?.get_boolean(BACKDROP_ENABLED_KEY);
+        isOpen = isOpen &&
+            this._settings?.get_boolean(BACKDROP_ENABLED_KEY) &&
+            this._settings?.get_int(BACKDROP_INTENSITY_KEY) > 0;
         if (this._backdropSignal)
             global.stage.disconnect(this._backdropSignal);
         this._backdropSignal = 0;
@@ -860,7 +860,8 @@ export default class ControlCenterExtension extends Extension {
 
         // The live Preferences preview is a separate actor, not the popup menu.
         if (!menuActor || !backdrop || !this._content || this._previewActor ||
-            !this._settings?.get_boolean(BACKDROP_ENABLED_KEY)) {
+            !this._settings?.get_boolean(BACKDROP_ENABLED_KEY) ||
+            this._settings?.get_int(BACKDROP_INTENSITY_KEY) === 0) {
             backdrop?.hide();
             return;
         }
