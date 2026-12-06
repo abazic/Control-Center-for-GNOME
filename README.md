@@ -10,6 +10,8 @@ The extension adds its own panel indicator and popup. It provides custom control
 
 > **Development status:** The extension is developed and tested on **CachyOS with GNOME Shell 51.1**. Other GNOME Shell versions are not currently verified. Please include your GNOME Shell version and session type when reporting bugs.
 
+> **Development approach:** This project is the result of **vibe coding** — an AI-assisted development workflow where ideas and requirements are translated into code through iterative prompting, experimentation, and refinement. AI tools assisted with implementation and troubleshooting; the project direction and feature requirements come from the maintainer. As with any software, contributions and generated code should be reviewed and tested.
+
 ## Features
 
 ### System controls
