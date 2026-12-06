@@ -532,6 +532,7 @@ function makeMediaTile(onPrevious, onPlayPause, onNext) {
     });
     const artwork = new St.Widget({
         layout_manager: new Clutter.BinLayout(),
+        clip_to_allocation: true,
         style_class: 'cc-artwork',
     });
     artwork.set_size(37, 37);
@@ -585,6 +586,7 @@ function makeMediaTile(onPrevious, onPlayPause, onNext) {
     tile._ccNextButton = nextButton;
     tile._ccHeader = header;
     tile._ccArtwork = artwork;
+    tile._ccArtworkIcon = artworkIcon;
     tile._ccSpacer = spacer;
     tile._ccControls = controls;
     tile.add_child(header);
@@ -1581,12 +1583,45 @@ export default class ControlCenterExtension extends Extension {
         this._showMenuOverlay('Mirror', mirrorToggle);
     }
 
+    _syncMediaArtwork(artUrl) {
+        const artwork = this._mediaTile?._ccArtwork;
+        if (!artwork || artwork._ccArtworkUri === artUrl)
+            return;
+
+        artwork._ccArtworkUri = artUrl || null;
+        if (artwork._ccArtworkTexture) {
+            artwork._ccArtworkTexture.destroy();
+            artwork._ccArtworkTexture = null;
+        }
+        artwork.remove_style_class_name('cc-artwork-has-image');
+
+        if (typeof artUrl !== 'string' || !artUrl)
+            return;
+
+        try {
+            const file = Gio.File.new_for_uri(artUrl);
+            const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+            const texture = St.TextureCache.get_default().load_file_async(
+                file, 37, 37, scale, artwork.get_resource_scale()
+            );
+            texture.set_size(37, 37);
+            texture.set_clip_to_allocation(true);
+            texture.add_style_class_name('cc-artwork-image');
+            artwork.add_child(texture);
+            artwork._ccArtworkTexture = texture;
+            artwork.add_style_class_name('cc-artwork-has-image');
+        } catch (error) {
+            logError(error, 'Unable to load MPRIS artwork: ' + artUrl);
+        }
+    }
+
     _syncMediaState() {
         const state = this._mediaState;
         if (!state || this._destroying || !this._mediaTile)
             return;
         this._mediaTile._ccTitleLabel.text = state.title;
         this._mediaTile._ccArtistLabel.text = state.artist;
+        this._syncMediaArtwork(state.artUrl);
         const playIcon = this._mediaTile._ccPlayButton._ccIcon;
         const playing = state.playbackStatus === 'Playing';
         if (playIcon)
