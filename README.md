@@ -40,7 +40,8 @@ The extension adds its own panel indicator and popup. It provides custom control
 ### Media player
 
 - Detects MPRIS media players on the session D-Bus.
-- Shows the active player's track title and artist.
+- Shows the active player's track title, artist, and album artwork when the player provides an artwork URI.
+- Artwork updates automatically when the active player or track changes, with a fallback icon when artwork is unavailable.
 - Provides previous, play / pause, and next controls when supported by the player.
 
 ### Optional extension integrations
