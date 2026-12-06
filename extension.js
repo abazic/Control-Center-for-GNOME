@@ -271,10 +271,16 @@ function mediaGicon(shape) {
 }
 
 // Latar panel: blur biasa dengan sudut bulat dan tepi memudar.
-const BACKDROP_RADIUS = 36;
-const BACKDROP_FEATHER = 16;
-const BACKDROP_BLUR = 60;
+const BACKDROP_RADIUS = 44;
+const BACKDROP_FEATHER = 30;
+const BACKDROP_SPREAD = 18;
 const BACKDROP_BRIGHTNESS = 1.0;
+const BACKDROP_INTENSITY_KEY = 'backdrop-blur-intensity';
+const BACKDROP_ENABLED_KEY = 'backdrop-blur-enabled';
+
+function getBackdropBlurRadius(settings) {
+    return Math.max(1, Math.round(settings.get_int(BACKDROP_INTENSITY_KEY) * 0.92));
+}
 
 const FEATHER_DECLARATIONS = `
 uniform float size_x;
@@ -310,16 +316,18 @@ class ControlCenterFeatherEffect extends Clutter.ShaderEffect {
 });
 
 // Salinan wallpaper dan jendela di belakang menu, di-blur lalu dibentuk.
-function makeBackdrop() {
+function makeBackdrop(intensity) {
     const mask = new St.Widget({reactive: false, clip_to_allocation: true, visible: false});
     const blurred = new St.Widget({reactive: false, clip_to_allocation: true});
     const clone = new Clutter.Clone({source: global.window_group});
     const feather = new FeatherEffect();
-    blurred.add_effect(new Shell.BlurEffect({
+    const blurEffect = new Shell.BlurEffect({
         mode: Shell.BlurMode.ACTOR,
-        radius: BACKDROP_BLUR,
+        radius: intensity,
         brightness: BACKDROP_BRIGHTNESS,
-    }));
+    });
+    blurred.add_effect(blurEffect);
+    mask._ccBlurEffect = blurEffect;
     mask.add_effect(feather);
     blurred.add_child(clone);
     mask.add_child(blurred);
@@ -658,6 +666,14 @@ export default class ControlCenterExtension extends Extension {
             'changed::show-control-center',
             () => this._syncControlCenterPreview()
         );
+        this._backdropEnabledSignal = this._settings.connect(
+            `changed::${BACKDROP_ENABLED_KEY}`,
+            () => this._syncBackdropSettings()
+        );
+        this._backdropIntensitySignal = this._settings.connect(
+            `changed::${BACKDROP_INTENSITY_KEY}`,
+            () => this._syncBackdropSettings()
+        );
         this._initCaffeineIntegration();
         this._mediaController = new MediaController(state => {
             this._mediaState = state;
@@ -678,6 +694,7 @@ export default class ControlCenterExtension extends Extension {
             'open-state-changed',
             (menu, isOpen) => {
                 this._watchExtraToggles(isOpen);
+                this._backdropOpen = isOpen;
                 this._watchBackdrop(isOpen);
                 if (isOpen)
                     this._indicator?.add_style_class_name('cc-active');
@@ -796,7 +813,27 @@ export default class ControlCenterExtension extends Extension {
         box.set_child_above_sibling(container, anchor);
     }
 
+    _syncBackdropSettings() {
+        if (!this._settings || this._destroying)
+            return;
+
+        if (!this._settings.get_boolean(BACKDROP_ENABLED_KEY)) {
+            this._watchBackdrop(false);
+            return;
+        }
+
+        if (this._backdrop?._ccBlurEffect) {
+            this._backdrop._ccBlurEffect.radius =
+                getBackdropBlurRadius(this._settings);
+            this._backdrop._ccBlurEffect.queue_repaint();
+        }
+
+        if (this._backdropOpen)
+            this._watchBackdrop(true);
+    }
+
     _watchBackdrop(isOpen) {
+        isOpen = isOpen && this._settings?.get_boolean(BACKDROP_ENABLED_KEY);
         if (this._backdropSignal)
             global.stage.disconnect(this._backdropSignal);
         this._backdropSignal = 0;
@@ -807,7 +844,7 @@ export default class ControlCenterExtension extends Extension {
         }
 
         if (!this._backdrop) {
-            this._backdrop = makeBackdrop();
+            this._backdrop = makeBackdrop(getBackdropBlurRadius(this._settings));
             Main.uiGroup.add_child(this._backdrop);
         }
 
@@ -822,7 +859,8 @@ export default class ControlCenterExtension extends Extension {
         const backdrop = this._backdrop;
 
         // The live Preferences preview is a separate actor, not the popup menu.
-        if (!menuActor || !backdrop || !this._content || this._previewActor) {
+        if (!menuActor || !backdrop || !this._content || this._previewActor ||
+            !this._settings?.get_boolean(BACKDROP_ENABLED_KEY)) {
             backdrop?.hide();
             return;
         }
@@ -845,8 +883,13 @@ export default class ControlCenterExtension extends Extension {
         if (backdrop.get_next_sibling() !== anchor)
             Main.uiGroup.set_child_below_sibling(backdrop, anchor);
 
-        backdrop.setGeometry(Math.round(x), Math.round(y),
-            Math.round(width), Math.round(height));
+        // Extend the blurred surface beyond the panel and feather its perimeter.
+        backdrop.setGeometry(
+            Math.round(x - BACKDROP_SPREAD),
+            Math.round(y - BACKDROP_SPREAD),
+            Math.round(width + BACKDROP_SPREAD * 2),
+            Math.round(height + BACKDROP_SPREAD * 2)
+        );
         if (backdrop.opacity !== menuActor.opacity)
             backdrop.opacity = menuActor.opacity;
         backdrop.show();
@@ -1574,6 +1617,12 @@ export default class ControlCenterExtension extends Extension {
         if (this._settings && this._showControlCenterSignal)
             this._settings.disconnect(this._showControlCenterSignal);
         this._showControlCenterSignal = 0;
+        if (this._settings && this._backdropEnabledSignal)
+            this._settings.disconnect(this._backdropEnabledSignal);
+        this._backdropEnabledSignal = 0;
+        if (this._settings && this._backdropIntensitySignal)
+            this._settings.disconnect(this._backdropIntensitySignal);
+        this._backdropIntensitySignal = 0;
 
         for (const [settings, signal] of this._tileSizeSignals ?? [])
             settings.disconnect(signal);
