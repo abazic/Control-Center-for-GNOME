@@ -593,97 +593,6 @@ function makeMediaTile(onPrevious, onPlayPause, onNext) {
     return tile;
 }
 
-// Slider dengan knob kapsul "liquid glass". Logika nilai/drag tetap milik
-// Slider bawaan GNOME; hanya penggambarannya yang diganti. Di CSS,
-// -slider-handle-radius berarti setengah LEBAR kapsul (posisi knob dan
-// pemetaan pointer di Slider bawaan memakai nilai yang sama).
-const GlassSlider = GObject.registerClass(
-class GlassSlider extends Slider.Slider {
-    vfunc_repaint() {
-        let cr = null;
-        try {
-            cr = this.get_context();
-            const node = this.get_theme_node();
-            const [width, height] = this.get_surface_size();
-
-            const halfW = Math.ceil(node.get_length('-slider-handle-radius') +
-                node.get_length('-slider-handle-border-width'));
-            const barH = node.get_length('-barlevel-height');
-            const rgba = c => [c.red / 255, c.green / 255, c.blue / 255, c.alpha / 255];
-            const track = rgba(node.get_color('-barlevel-background-color'));
-            const active = rgba(node.get_color('-barlevel-active-background-color'));
-
-            const max = this._maxValue ?? 1;
-            const frac = Math.max(0, Math.min(1, this.value / max));
-            const cx = halfW + (width - 2 * halfW) * frac;
-            const cy = height / 2;
-
-            const capsule = (x, y, w, h) => {
-                const r = h / 2;
-                cr.newSubPath();
-                cr.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
-                cr.arc(x + r, y + r, r, Math.PI / 2, 3 * Math.PI / 2);
-                cr.closePath();
-            };
-
-            // Track: alur gelap dengan garis tepi tipis.
-            capsule(0.5, cy - barH / 2, width - 1, barH);
-            cr.setSourceRGBA(...track);
-            cr.fillPreserve();
-            cr.setLineWidth(1);
-            cr.setSourceRGBA(1, 1, 1, 0.14);
-            cr.stroke();
-
-            // Bagian aktif: dari kiri sampai tengah knob.
-            if (cx > 1) {
-                cr.save();
-                capsule(0.5, cy - barH / 2, width - 1, barH);
-                cr.clip();
-                cr.rectangle(0, cy - barH / 2, cx, barH);
-                cr.setSourceRGBA(...active);
-                cr.fill();
-                cr.restore();
-            }
-
-            // Knob kapsul kaca.
-            const hw = halfW * 2;
-            const hh = Math.max(8, Math.min(height, 18) - 1);
-            const x = cx - halfW + 0.5;
-            const y = cy - hh / 2;
-
-            // Bayangan lembut agar knob terpisah dari bagian aktif yang putih.
-            capsule(x - 0.5, y + 0.5, hw - 1, hh);
-            cr.setSourceRGBA(0, 0, 0, 0.22);
-            cr.fill();
-
-            // Badan kaca: isian putih tembus pandang + garis tepi terang.
-            capsule(x, y, hw - 1, hh - 1);
-            cr.setSourceRGBA(1, 1, 1, 0.30);
-            cr.fillPreserve();
-            cr.setLineWidth(1);
-            cr.setSourceRGBA(1, 1, 1, 0.80);
-            cr.stroke();
-
-            // Cincin dalam gelap tipis supaya kapsul tetap terbaca di atas putih.
-            capsule(x + 1, y + 1, hw - 3, hh - 3);
-            cr.setLineWidth(1);
-            cr.setSourceRGBA(0, 0, 0, 0.16);
-            cr.stroke();
-
-            // Kilau di sisi atas.
-            cr.setLineWidth(1.2);
-            cr.setSourceRGBA(1, 1, 1, 0.55);
-            cr.moveTo(x + hh / 2, y + 2.5);
-            cr.lineTo(x + hw - 1 - hh / 2, y + 2.5);
-            cr.stroke();
-        } catch (error) {
-            console.error(`Control Center: glass slider repaint failed: ${error}`);
-        } finally {
-            cr?.$dispose();
-        }
-    }
-});
-
 function makeSliderTile(title, leadingIcon, trailingIcon, fillClass, onValueChanged = null, initialValue = 0.72, trailingAction = null) {
     const tile = new St.BoxLayout({
         orientation: Clutter.Orientation.VERTICAL,
@@ -701,7 +610,7 @@ function makeSliderTile(title, leadingIcon, trailingIcon, fillClass, onValueChan
         style_class: 'cc-slider-controls',
     });
     controls.add_child(icon(leadingIcon, 15, 'cc-slider-icon'));
-    const slider = new GlassSlider(Math.max(0, Math.min(1, initialValue)));
+    const slider = new Slider.Slider(Math.max(0, Math.min(1, initialValue)));
     slider.x_expand = true;
     slider.y_align = Clutter.ActorAlign.CENTER;
     slider.accessible_name = title;
