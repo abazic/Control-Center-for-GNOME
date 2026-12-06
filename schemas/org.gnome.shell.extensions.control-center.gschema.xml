@@ -45,6 +45,17 @@
       <default>false</default>
       <summary>Show Control Center while editing preferences</summary>
     </key>
+    <key name="backdrop-blur-enabled" type="b">
+      <default>true</default>
+      <summary>Enable Control Center background blur</summary>
+      <description>Show the expanded blurred backdrop behind the Control Center menu.</description>
+    </key>
+    <key name="backdrop-blur-intensity" type="i">
+      <range min="0" max="100"/>
+      <default>65</default>
+      <summary>Control Center background blur intensity</summary>
+      <description>Blur strength from 0 to 100.</description>
+    </key>
     <key name="hide-native-quick-settings" type="b">
       <default>true</default>
       <summary>Hide native GNOME Quick Settings</summary>

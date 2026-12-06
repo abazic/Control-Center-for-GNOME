@@ -9,7 +9,7 @@ import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/ex
 export default class ControlCenterPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         window.search_enabled = false;
-        window.set_default_size(520, 360);
+        window.set_default_size(520, 480);
 
         const page = new Adw.PreferencesPage({
             title: 'General',
@@ -175,6 +175,51 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
         });
         previewGroup.add(showControlCenterRow);
         page.add(previewGroup);
+
+        const backdropGroup = new Adw.PreferencesGroup({
+            title: 'Background blur',
+            description: 'Tune the blurred backdrop behind the Control Center. Changes apply immediately.',
+        });
+        const backdropEnabledRow = new Adw.SwitchRow({
+            title: 'Enable Background Blur',
+            subtitle: 'Show the expanded, softened blur behind the Control Center.',
+        });
+        backdropEnabledRow.active = settings.get_boolean('backdrop-blur-enabled');
+        backdropEnabledRow.connect('notify::active', () => {
+            settings.set_boolean('backdrop-blur-enabled', backdropEnabledRow.active);
+            backdropIntensityRow.set_sensitive(backdropEnabledRow.active);
+        });
+        backdropGroup.add(backdropEnabledRow);
+
+        const backdropIntensityRow = new Adw.ActionRow({
+            title: 'Blur Intensity',
+            subtitle: 'Adjust how strongly the background is blurred (0–100).',
+        });
+        const backdropAdjustment = new Gtk.Adjustment({
+            lower: 0,
+            upper: 100,
+            step_increment: 5,
+            page_increment: 10,
+            value: settings.get_int('backdrop-blur-intensity'),
+        });
+        const backdropScale = new Gtk.Scale({
+            orientation: Gtk.Orientation.HORIZONTAL,
+            adjustment: backdropAdjustment,
+            draw_value: true,
+            digits: 0,
+            hexpand: true,
+            valign: Gtk.Align.CENTER,
+        });
+        backdropScale.set_size_request(190, -1);
+        backdropScale.set_value_pos(Gtk.PositionType.RIGHT);
+        backdropScale.connect('value-changed', () => {
+            settings.set_int('backdrop-blur-intensity', Math.round(backdropScale.get_value()));
+        });
+        backdropIntensityRow.add_suffix(backdropScale);
+        backdropIntensityRow.activatable_widget = backdropScale;
+        backdropIntensityRow.set_sensitive(backdropEnabledRow.active);
+        backdropGroup.add(backdropIntensityRow);
+        page.add(backdropGroup);
 
         const integrationGroup = new Adw.PreferencesGroup({
             title: 'System integration',

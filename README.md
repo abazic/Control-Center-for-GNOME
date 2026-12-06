@@ -57,6 +57,7 @@ When the custom Control Center popup is open, the extension can discover eligibl
 ### Appearance and preferences
 
 - A macOS-inspired popup with separate rounded tile surfaces.
+- **Configurable backdrop blur** — enable or disable the expanded blur behind the popup and adjust its intensity from Preferences → Background blur. The backdrop extends beyond the popup edge with a wider, softer feather transition.
 - Optional per-tile blur integration using the `bms-popup-blur-target` class.
 - Translucent CSS fallback styling when Blur my Shell is not installed or not providing blur.
 - **Reorder tiles** — open Preferences → Tiles, then drag a tile using the handle on the left to change its position in the Control Center. Use **Reset Order** to restore the default order.
@@ -68,6 +69,10 @@ When the custom Control Center popup is open, the extension can discover eligibl
   - Large: 130 × 130 px
 - Tile positions and size choices are saved in the extension preferences. The popup automatically lays out tiles in the selected order while fitting their chosen sizes into its four-column grid.
 - The **Kunci Quick Settings bawaan** preference locks the native Quick Settings menu while this extension is enabled. The native panel icon remains visible, but its menu cannot be opened. Turn the preference off to restore the native menu.
+
+## Popup backdrop blur
+
+The Control Center includes an experimental backdrop blur that samples the desktop and windows behind the popup. Open Preferences → Background blur to enable or disable it and adjust the intensity from 0 to 100. The blur surface extends 18 px beyond the popup and uses a wider feathered edge for a softer transition. This effect is separate from Blur my Shell's per-tile blur integration.
 
 ## Blur my Shell integration
 
