@@ -463,8 +463,10 @@
     color: #ffffff;
     -barlevel-height: 6px;
     -barlevel-background-color: rgba(0, 0, 0, 0.25);
-    -barlevel-active-background-color: #ffffff;
-    -slider-handle-radius: 7px;
+    -barlevel-active-background-color: rgba(255, 255, 255, 0.92);
+    /* Setengah lebar knob kapsul kaca (lebar total 28px, digambar GlassSlider). */
+    -slider-handle-radius: 14px;
+    -slider-handle-border-width: 0px;
 }
 
 /* Popup daftar menu di atas tile. */
