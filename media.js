@@ -48,6 +48,7 @@ export class MediaController {
             canPlay: false,
             canPause: false,
             playerName: '',
+            artUrl: null,
         };
         this._nameSignal = this._connection.signal_subscribe(
             DBUS_NAME, DBUS_IFACE, 'NameOwnerChanged', DBUS_PATH, null,
@@ -161,6 +162,8 @@ export class MediaController {
             canPlay: Boolean(unpack(this._proxy.get_cached_property('CanPlay'))),
             canPause: Boolean(unpack(this._proxy.get_cached_property('CanPause'))),
             playerName: identity || '',
+            artUrl: typeof unpack(metadata['mpris:artUrl']) === 'string'
+                ? unpack(metadata['mpris:artUrl']) : null,
         };
         this._emit();
     }
