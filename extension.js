@@ -923,6 +923,7 @@ export default class ControlCenterExtension extends Extension {
             () => this._mediaController.playPause(),
             () => this._mediaController.next()
         );
+        this._syncMediaState();
         this._bluetoothButton = makeCircle(
             'bluetooth-active-symbolic', 'Bluetooth', () => this._controller.toggleBluetooth(),
             () => this._openBluetoothMenu());
