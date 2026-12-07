@@ -67,7 +67,6 @@ export class SystemController {
             bluetoothEnabled: false,
             focusEnabled: false,
             volume: 0,
-            outputDevices: [],
             muted: false,
             audioAvailable: false,
         };
@@ -387,11 +386,6 @@ export class SystemController {
             return;
 
         const sink = this._mixer.get_default_sink();
-        this._state.outputDevices = this._mixer.get_sinks().map(stream => ({
-            id: stream.get_id(),
-            name: stream.get_description() || stream.get_name() || 'Audio output',
-            active: stream.get_id() === sink?.get_id(),
-        }));
         if (!sink) {
             this._state.audioAvailable = false;
             this._emit();
@@ -430,22 +424,6 @@ export class SystemController {
         const normalized = Math.max(0, Math.min(1, value));
         this._sink.volume = normalized * this._mixer.get_vol_max_norm();
         this._sink.push_volume();
-    }
-
-    cycleAudioOutput() {
-        if (!this._mixer || this._mixer.get_state() !== Gvc.MixerControlState.READY)
-            return;
-        const sinks = this._mixer.get_sinks();
-        if (sinks.length < 2)
-            return;
-        const current = this._mixer.get_default_sink();
-        const index = sinks.findIndex(stream => stream.get_id() === current?.get_id());
-        const next = sinks[(index + 1) % sinks.length];
-        try {
-            this._mixer.set_default_sink(next);
-        } catch (error) {
-            logError(error, 'Unable to change audio output');
-        }
     }
 
     toggleMute() {

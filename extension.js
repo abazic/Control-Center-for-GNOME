@@ -22,7 +22,6 @@ const MEDIUM_HEIGHT = SMALL;
 const LARGE_WIDTH = (2 * SMALL) + SPACING;
 const LARGE_HEIGHT = (2 * SMALL) + SPACING;
 const CONTENT_WIDTH = (4 * SMALL) + (3 * SPACING);
-const PILL_INSET = 13;
 const SYMBOL_SIZE = 33;
 const SYMBOL_ICON_SIZE = 17;
 const SURFACE = 'cc-surface bms-popup-blur-target';
@@ -489,7 +488,7 @@ function makeFocusTile(onClick = null) {
         });
     }
     tile.set_size(MEDIUM_WIDTH, MEDIUM_HEIGHT);
-    tile.set_style(`width: ${MEDIUM_WIDTH}px; min-width: ${MEDIUM_WIDTH}px; max-width: ${MEDIUM_WIDTH}px; height: ${MEDIUM_HEIGHT}px; min-height: ${MEDIUM_HEIGHT}px; max-height: ${MEDIUM_HEIGHT}px; border-radius: ${MEDIUM_HEIGHT / 2}px; padding: 0 ${PILL_INSET}px;`);
+    tile.set_style(`width: ${MEDIUM_WIDTH}px; min-width: ${MEDIUM_WIDTH}px; max-width: ${MEDIUM_WIDTH}px; height: ${MEDIUM_HEIGHT}px; min-height: ${MEDIUM_HEIGHT}px; max-height: ${MEDIUM_HEIGHT}px; border-radius: ${MEDIUM_HEIGHT / 2}px; padding: 0 13px;`);
     const symbol = new St.Widget({
         layout_manager: new Clutter.BinLayout(),
         style_class: 'cc-symbol-disc',
@@ -929,9 +928,11 @@ export default class ControlCenterExtension extends Extension {
             () => this._openBluetoothMenu());
         this._airplaneButton = makeCircle(
             'airplane-mode-symbolic', 'Airplane Mode', () => this._controller.toggleAirplaneMode());
+        this._airplaneButton._ccIcon.gicon = this._fileIcon('airplane-mode');
         this._focusTile = makeFocusTile(() => this._controller.toggleFocus());
         this._mirrorButton = makeCircle(
             'phone-symbolic', 'Mirror Android device', () => this._openMirrorMenu());
+        this._mirrorButton._ccIcon.gicon = this._fileIcon('screen-mirroring');
         this._caffeineButton = makeCircle(
             'alarm-clock-symbolic', 'Caffeine Timer', () => this._openCaffeineMenu());
         this._syncCaffeineState();
@@ -983,7 +984,6 @@ export default class ControlCenterExtension extends Extension {
         editControlRow.add_child(editControlButton);
         editControlRow.add_child(editControlRightSpacer);
         content.add_child(editControlRow);
-        this._editControlRow = editControlRow;
 
         const root = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true});
         root.add_child(content);
@@ -1024,9 +1024,6 @@ export default class ControlCenterExtension extends Extension {
         }
 
         if (this._airplaneButton) {
-            const glyph = this._airplaneButton._ccIcon;
-            if (glyph)
-                glyph.icon_name = 'airplane-mode-symbolic';
             this._airplaneButton.accessible_name = state.airplaneEnabled
                 ? 'Airplane Mode On' : 'Airplane Mode Off';
             this._airplaneButton.reactive = state.airplaneAvailable;
@@ -1359,10 +1356,7 @@ export default class ControlCenterExtension extends Extension {
 
         const list = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL});
         const scroll = new St.ScrollView({style_class: 'cc-popup-scroll'});
-        if (scroll.set_child)
-            scroll.set_child(list);
-        else
-            scroll.add_actor(list);
+        scroll.set_child(list);
 
         card.add_child(header);
         card.add_child(scroll);
@@ -1421,6 +1415,22 @@ export default class ControlCenterExtension extends Extension {
             item.title && !handled.has(item));
     }
 
+    _fileIcon(name) {
+        return new Gio.FileIcon({
+            file: this.dir.get_child('icons').get_child(`${name}-symbolic.svg`),
+        });
+    }
+
+    // Ikon pengganti untuk toggle tertentu (GSConnect, Dark Style).
+    _customIcon(toggle) {
+        const iconName = toggle.icon_name ?? toggle.gicon?.get_names?.()?.[0] ?? '';
+        if (/gsconnect/i.test(iconName) || /gsconnect/i.test(toggle.constructor.name))
+            return this._fileIcon('airdrop');
+        if (toggle.constructor.name === 'DarkModeToggle' || iconName === 'dark-mode-symbolic')
+            return this._fileIcon('dark-mode');
+        return null;
+    }
+
     _syncExtraTiles() {
         if (this._destroying || !this._grid)
             return;
@@ -1452,7 +1462,10 @@ export default class ControlCenterExtension extends Extension {
         }
 
         for (const {actor, toggle} of this._extraTiles) {
-            if (toggle.gicon)
+            const custom = this._customIcon(toggle);
+            if (custom)
+                actor._ccIcon.gicon = custom;
+            else if (toggle.gicon)
                 actor._ccIcon.gicon = toggle.gicon;
             else if (toggle.icon_name)
                 actor._ccIcon.icon_name = toggle.icon_name;
@@ -1691,9 +1704,6 @@ export default class ControlCenterExtension extends Extension {
         this._grid = null;
         this._root = null;
         this._popup = null;
-        this._editControlRow = null;
-
-        this._settings = null;
         this._indicator?.destroy();
         this._indicator = null;
     }

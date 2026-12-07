@@ -21,15 +21,7 @@
     spacing: 10px;
 }
 
-.cc-main-grid {
-    width: 270px;
-    spacing: 10px;
-}
 
-.cc-left-column {
-    width: 130px;
-    spacing: 10px;
-}
 
 .cc-surface {
     color: #ffffff;
@@ -56,20 +48,7 @@
     spacing: 5px;
 }
 
-.cc-wifi-menu-button {
-    width: 17px;
-    height: 17px;
-    min-width: 17px;
-    min-height: 17px;
-    border-radius: 9px;
-    padding: 0;
-    background-color: rgba(0, 70, 85, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.65);
-}
 
-.cc-wifi-menu-icon {
-    color: #ffffff;
-}
 
 .cc-symbol-disc {
     width: 46px;
@@ -95,10 +74,6 @@
 }
 
 /* Small = 60 × 60px; two Small controls + Spacing = 130px. */
-.cc-circle-row {
-    width: 130px;
-    spacing: 10px;
-}
 
 .cc-round-control {
     width: 60px;
@@ -123,25 +98,8 @@
 }
 
 /* Large = (2 × Small) + Spacing by (2 × Small) + Spacing = 130 × 130px. */
-.cc-media-column {
-    width: 130px;
-    spacing: 10px;
-}
 
-.cc-media-actions {
-    width: 130px;
-    spacing: 10px;
-}
 
-.cc-media-actions .cc-round-control {
-    width: 60px;
-    height: 60px;
-    min-width: 60px;
-    min-height: 60px;
-    max-width: 60px;
-    max-height: 60px;
-    border-radius: 30px;
-}
 
 .cc-media-tile {
     width: 130px;
@@ -195,9 +153,6 @@
     padding-top: 1px;
 }
 
-.cc-media-control-icon {
-    color: #eaffff;
-}
 
 /* Full-width rows span the same four-column grid (270px). */
 .cc-slider-tile {
@@ -251,20 +206,7 @@
 }
 
 /* Four shortcut circles = 4 circles + 3 gaps = 270px. */
-.cc-shortcuts {
-    width: 270px;
-    spacing: 10px;
-}
 
-.cc-shortcuts .cc-round-control {
-    width: 60px;
-    height: 60px;
-    min-width: 60px;
-    min-height: 60px;
-    max-width: 60px;
-    max-height: 60px;
-    border-radius: 30px;
-}
 
 .cc-edit-control-row {
     width: 270px;
@@ -298,65 +240,11 @@
 }
 
 /* The size preference applies to the custom system tiles.
- * Small is the default; Medium and Large retain the design's pill/square geometry.
- */
-.cc-content.cc-size-small .cc-wifi-tile,
-.cc-content.cc-size-small .cc-focus-tile {
-    width: 60px;
-    min-width: 60px;
-    max-width: 60px;
-    height: 60px;
-    min-height: 60px;
-    max-height: 60px;
-    padding: 0;
-    border-radius: 30px;
-    spacing: 0;
-    justify-content: center;
-}
 
-.cc-content.cc-size-small .cc-wifi-tile .cc-copy,
-.cc-content.cc-size-small .cc-focus-tile .cc-copy {
-    width: 0;
-    max-width: 0;
-    opacity: 0;
-}
 
-.cc-content.cc-size-small .cc-wifi-tile .cc-symbol-disc,
-.cc-content.cc-size-small .cc-focus-tile .cc-symbol-disc {
-    width: 46px;
-    height: 46px;
-}
 
-.cc-content.cc-size-medium .cc-wifi-tile,
-.cc-content.cc-size-medium .cc-focus-tile {
-    width: 130px;
-    min-width: 130px;
-    max-width: 130px;
-    height: 60px;
-    min-height: 60px;
-    max-height: 60px;
-    padding: 0 6px;
-    border-radius: 30px;
-}
 
-.cc-content.cc-size-large .cc-wifi-tile,
-.cc-content.cc-size-large .cc-focus-tile {
-    width: 130px;
-    min-width: 130px;
-    max-width: 130px;
-    height: 130px;
-    min-height: 130px;
-    max-height: 130px;
-    padding: 12px;
-    border-radius: 30px;
-    spacing: 8px;
-}
 
-.cc-content.cc-size-large .cc-wifi-tile .cc-copy,
-.cc-content.cc-size-large .cc-focus-tile .cc-copy {
-    width: 100%;
-    opacity: 1;
-}
 
 
 /* Individual tile size presets: each tile is independently configurable. */

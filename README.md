@@ -69,7 +69,7 @@ When the custom Control Center popup is open, the extension can discover eligibl
   - Medium: 130 × 60 px
   - Large: 130 × 130 px
 - Tile positions and size choices are saved in the extension preferences. The popup automatically lays out tiles in the selected order while fitting their chosen sizes into its four-column grid.
-- The **Kunci Quick Settings bawaan** preference locks the native Quick Settings menu while this extension is enabled. The native panel icon remains visible, but its menu cannot be opened. Turn the preference off to restore the native menu.
+- The **Lock native Quick Settings** preference locks the native Quick Settings menu while this extension is enabled. The native panel icon remains visible, but its menu cannot be opened. Turn the preference off to restore the native menu.
 
 ## Popup backdrop blur
 
@@ -117,6 +117,7 @@ gnome-extensions pack --force \
   --extra-source=system.js \
   --extra-source=media.js \
   --extra-source=control-center-symbolic.svg \
+  --extra-source=icons \
   --out-dir=dist .
 
 gnome-extensions install --force \

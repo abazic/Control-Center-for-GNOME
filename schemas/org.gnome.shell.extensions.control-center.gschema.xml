@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="org.gnome.shell.extensions.control-center" path="/org/gnome/shell/extensions/control-center/">
-    <key name="quick-settings-size" type="s">
-      <default>'small'</default>
-      <summary>Quick Settings tile size</summary>
-      <description>Size used for Control Center tiles.</description>
-    </key>
     <key name="wifi-tile-size" type="s">
       <default>'medium'</default>
       <summary>Wi-Fi tile size</summary>
