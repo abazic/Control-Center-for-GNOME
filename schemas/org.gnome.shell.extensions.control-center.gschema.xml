@@ -47,7 +47,7 @@
     </key>
     <key name="backdrop-blur-intensity" type="i">
       <range min="0" max="100"/>
-      <default>65</default>
+      <default>25</default>
       <summary>Control Center background blur intensity</summary>
       <description>Blur strength from 0 to 100.</description>
     </key>

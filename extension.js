@@ -270,9 +270,15 @@ function mediaGicon(shape) {
 }
 
 // Latar panel: blur biasa dengan sudut bulat dan tepi memudar.
-const BACKDROP_RADIUS = 59;
-const BACKDROP_FEATHER = 30;
-const BACKDROP_SPREAD = 30;
+const TILE_RADIUS = 29;
+// Layers from the outside in. Each one reaches `spread` px past the panel and
+// fades out over the same distance, so the blur grows stronger toward the
+// panel instead of crossfading once between sharp and blurred.
+const BACKDROP_LAYERS = [
+    {spread: 40, strength: 0.2},
+    {spread: 26, strength: 0.5},
+    {spread: 12, strength: 1.0},
+];
 const BACKDROP_BRIGHTNESS = 1.0;
 const BACKDROP_INTENSITY_KEY = 'backdrop-blur-intensity';
 const BACKDROP_ENABLED_KEY = 'backdrop-blur-enabled';
@@ -305,45 +311,64 @@ class ControlCenterFeatherEffect extends Clutter.ShaderEffect {
         return snippet;
     }
 
-    setSize(width, height) {
+    setSize(width, height, cornerRadius, feather) {
         this.set_uniform_float('size_x', 1, [width]);
         this.set_uniform_float('size_y', 1, [height]);
-        this.set_uniform_float('corner_radius', 1, [BACKDROP_RADIUS]);
-        this.set_uniform_float('feather', 1, [BACKDROP_FEATHER]);
+        this.set_uniform_float('corner_radius', 1, [cornerRadius]);
+        this.set_uniform_float('feather', 1, [feather]);
         this.queue_repaint();
     }
 });
 
-// Salinan wallpaper dan jendela di belakang menu, di-blur lalu dibentuk.
-function makeBackdrop(intensity) {
-    const mask = new St.Widget({reactive: false, clip_to_allocation: true, visible: false});
+// Salinan wallpaper dan jendela di belakang menu, di-blur bertahap.
+function makeBackdropLayer(radius, spread, strength) {
+    const mask = new St.Widget({reactive: false, clip_to_allocation: true});
     const blurred = new St.Widget({reactive: false, clip_to_allocation: true});
     const clone = new Clutter.Clone({source: global.window_group});
     const feather = new FeatherEffect();
     const blurEffect = new Shell.BlurEffect({
         mode: Shell.BlurMode.ACTOR,
-        radius: intensity,
+        radius: Math.round(radius * strength),
         brightness: BACKDROP_BRIGHTNESS,
     });
     blurred.add_effect(blurEffect);
-    mask._ccBlurEffect = blurEffect;
     mask.add_effect(feather);
     blurred.add_child(clone);
     mask.add_child(blurred);
 
-    let geometry = '';
+    mask.setRadius = value => blurEffect.set_radius(Math.round(value * strength));
     mask.setGeometry = (x, y, width, height) => {
+        const left = Math.round(x - spread);
+        const top = Math.round(y - spread);
+        const outerWidth = Math.round(width + spread * 2);
+        const outerHeight = Math.round(height + spread * 2);
+        mask.set_position(left, top);
+        mask.set_size(outerWidth, outerHeight);
+        blurred.set_size(outerWidth, outerHeight);
+        clone.set_position(-left, -top);
+        feather.setSize(outerWidth, outerHeight, TILE_RADIUS + spread, spread);
+    };
+    return mask;
+}
+
+function makeBackdrop(radius) {
+    const root = new St.Widget({reactive: false, visible: false});
+    const layers = BACKDROP_LAYERS.map(({spread, strength}) => {
+        const layer = makeBackdropLayer(radius, spread, strength);
+        root.add_child(layer);
+        return layer;
+    });
+
+    let geometry = '';
+    root.setRadius = value => layers.forEach(layer => layer.setRadius(value));
+    root.setGeometry = (x, y, width, height) => {
         const next = [x, y, width, height].join();
         if (next === geometry)
             return;
         geometry = next;
-        mask.set_position(x, y);
-        mask.set_size(width, height);
-        blurred.set_size(width, height);
-        clone.set_position(-x, -y);
-        feather.setSize(width, height);
+        layers.forEach(layer => layer.setGeometry(x, y, width, height));
     };
-    return mask;
+    return root;
 }
 
 function label(text, styleClass) {
@@ -824,8 +849,7 @@ export default class ControlCenterExtension extends Extension {
             return;
         }
 
-        if (this._backdrop?._ccBlurEffect)
-            this._backdrop._ccBlurEffect.set_radius(getBackdropBlurRadius(this._settings));
+        this._backdrop?.setRadius(getBackdropBlurRadius(this._settings));
 
         if (this._backdropOpen)
             this._watchBackdrop(true);
@@ -885,13 +909,8 @@ export default class ControlCenterExtension extends Extension {
         if (backdrop.get_next_sibling() !== anchor)
             Main.uiGroup.set_child_below_sibling(backdrop, anchor);
 
-        // Extend the blurred surface beyond the panel and feather its perimeter.
-        backdrop.setGeometry(
-            Math.round(x - BACKDROP_SPREAD),
-            Math.round(y - BACKDROP_SPREAD),
-            Math.round(width + BACKDROP_SPREAD * 2),
-            Math.round(height + BACKDROP_SPREAD * 2)
-        );
+        backdrop.setGeometry(Math.round(x), Math.round(y),
+            Math.round(width), Math.round(height));
         if (backdrop.opacity !== menuActor.opacity)
             backdrop.opacity = menuActor.opacity;
         backdrop.show();
