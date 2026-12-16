@@ -271,7 +271,7 @@ function mediaGicon(shape) {
 
 // Latar panel: blur biasa dengan sudut bulat dan tepi memudar.
 const BACKDROP_RADIUS = 44;
-const BACKDROP_FEATHER = 30;
+const BACKDROP_FEATHER = 50;
 const BACKDROP_SPREAD = 18;
 const BACKDROP_BRIGHTNESS = 1.0;
 const BACKDROP_INTENSITY_KEY = 'backdrop-blur-intensity';
